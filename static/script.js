@@ -4,9 +4,12 @@
 function formatAIResponse(text) {
     text = String(text || "")
         .replace(/&#x20;/gi, " ")
+        .replace(/\r\n/g, "\n")
         .replace(/\\\r?\n/g, "\n")
-        .replace(/\r\n/g, "\n");
+        .replace(/\\+(?=#{1,6}\s)/g, "")
+        .replace(/\\([*#`])/g, "$1");
 
+    // Escape HTML to prevent unsafe HTML injection
     let safe = text.replace(/[&<>"']/g, char => ({
         "&": "&amp;",
         "<": "&lt;",
@@ -14,8 +17,6 @@ function formatAIResponse(text) {
         '"': "&quot;",
         "'": "&#39;"
     })[char]);
-
-    safe = safe.replace(/\\([*#`])/g, "$1");
 
     function formatInline(line) {
         return line
@@ -25,6 +26,7 @@ function formatAIResponse(text) {
     }
 
     const lines = safe.split("\n");
+
     let html = "";
     let paragraph = [];
     let listType = null;
@@ -52,23 +54,29 @@ function formatAIResponse(text) {
             continue;
         }
 
-        if (/^---+$/.test(line)) {
-            closeParagraph();
-            closeList();
-            html += "<hr>";
-            continue;
-        }
-
-        const heading = line.match(/^(#{1,3})\s+(.+)$/);
+        // Headings: supports # through ######
+        const heading = line.match(/^(#{1,6})\s+(.+)$/);
 
         if (heading) {
             closeParagraph();
             closeList();
-            const level = heading[1].length;
+
+            const level = Math.min(heading[1].length, 3);
+
             html += `<h${level}>${formatInline(heading[2])}</h${level}>`;
             continue;
         }
 
+        // Horizontal line
+        if (/^---+$/.test(line)) {
+            closeParagraph();
+            closeList();
+
+            html += "<hr>";
+            continue;
+        }
+
+        // Ordered and unordered lists
         const ordered = line.match(/^\d+\.\s+(.+)$/);
         const unordered = line.match(/^[*-]\s+(.+)$/);
 
@@ -84,6 +92,7 @@ function formatAIResponse(text) {
             }
 
             const item = ordered ? ordered[1] : unordered[1];
+
             html += `<li>${formatInline(item)}</li>`;
             continue;
         }
@@ -136,7 +145,9 @@ async function explainURL() {
         const data = await response.json();
 
         if (!response.ok) {
-            throw new Error(data.error || data.message || "Explanation request failed.");
+            throw new Error(
+                data.error || data.message || "Explanation request failed."
+            );
         }
 
         const result = data.explanation || data.result || data.response;
@@ -150,6 +161,7 @@ async function explainURL() {
     } catch (error) {
         output.textContent = "Error: " + error.message;
         console.error("Explanation error:", error);
+
     } finally {
         button.disabled = false;
         button.textContent = "Explain Detection Result";
@@ -161,6 +173,7 @@ async function explainURL() {
 
 async function askAI() {
     const question = document.getElementById("question").value.trim();
+
     const output = document.getElementById("answer");
     const button = document.getElementById("chatButton");
 
@@ -187,7 +200,9 @@ async function askAI() {
         const data = await response.json();
 
         if (!response.ok) {
-            throw new Error(data.error || data.message || "Chat request failed.");
+            throw new Error(
+                data.error || data.message || "Chat request failed."
+            );
         }
 
         const result = data.answer || data.response || data.reply;
@@ -201,6 +216,7 @@ async function askAI() {
     } catch (error) {
         output.textContent = "Error: " + error.message;
         console.error("Chatbot error:", error);
+
     } finally {
         button.disabled = false;
         button.textContent = "Ask AI";
