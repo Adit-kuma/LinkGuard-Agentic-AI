@@ -1,10 +1,13 @@
-
+﻿
 import os
 from flask import Flask, render_template, request, jsonify
 from dotenv import load_dotenv
 from google import genai
 
-load_dotenv()
+load_dotenv(
+    dotenv_path=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"),
+    override=True
+)
 
 app = Flask(__name__)
 
@@ -80,7 +83,7 @@ def run_security_agent(data):
     """
 
     response = client.interactions.create(
-        model="gemini-3.8-flash",
+        model="gemini-3.5-flash-lite",
         input=prompt
     )
 
@@ -141,7 +144,7 @@ def chatbot():
         """
 
         response = client.interactions.create(
-            model="gemini-3.8-flash",
+            model="gemini-3.5-flash-lite",
             input=prompt
         )
 
@@ -154,3 +157,4 @@ def chatbot():
 
 if __name__ == "__main__":
     app.run(debug=True)
+
