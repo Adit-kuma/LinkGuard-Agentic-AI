@@ -1,8 +1,11 @@
-﻿
-import os
+﻿import os
+from urllib.parse import urlsplit
+
 from flask import Flask, render_template, request, jsonify
 from dotenv import load_dotenv
 from google import genai
+
+from ml_model.predict import predict_url
 
 load_dotenv(
     dotenv_path=os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"),
@@ -15,11 +18,20 @@ api_key = os.getenv("GEMINI_API_KEY")
 client = genai.Client(api_key=api_key) if api_key else None
 
 
-# APPROVED LOCAL TOOL
-# Provides safety guidance based on detection result.
+# PROVISIONAL RISK LEVELS
+# These thresholds are not independently validated.
+
+def get_risk_level(risk_score):
+    if risk_score >= 0.70:
+        return "high"
+    elif risk_score >= 0.40:
+        return "medium"
+    return "low"
+
+
+# APPROVED LOCAL SAFETY GUIDANCE TOOL
 
 def get_security_guidance(risk_level):
-
     risk = risk_level.lower()
 
     if risk == "high":
@@ -36,48 +48,45 @@ def get_security_guidance(risk_level):
             "Verify the website before using it."
         ]
 
-    else:
-        return [
-            "Continue following normal online safety practices.",
-            "Check the website address before sharing information."
-        ]
+    return [
+        "Continue following normal online safety practices.",
+        "Check the website address before sharing information."
+    ]
 
 
 # AGENTIC AI WORKFLOW
 
-def run_security_agent(data):
+def run_security_agent(result, risk_level):
 
     if client is None:
-        return "AI is not configured. Please add an approved API key."
+        raise RuntimeError("Gemini AI is not configured.")
 
-    url = data.get("url", "")
-    prediction = data.get("prediction", "Unknown")
-    confidence = data.get("confidence", "Unknown")
-    risk = data.get("risk_level", "Unknown")
-
-    # Agent invokes its approved local safety tool
-    guidance = get_security_guidance(risk)
+    guidance = get_security_guidance(risk_level)
 
     prompt = f"""
     You are a Cyber Security AI Assistant.
 
-    Explain the following detection result.
+    Explain this experimental machine-learning URL detection result.
 
-    URL: {url}
-    Detection: {prediction}
-    Confidence: {confidence}
-    Risk Level: {risk}
+    URL: {result["url"]}
+    ML Prediction: {result["prediction"]}
+    Phishing Risk Score: {result["risk_score"] * 100:.2f}%
+    Model Confidence: {result["confidence"] * 100:.2f}%
+    Model Version: {result["model_version"]}
+    Provisional Risk Level: {risk_level}
 
-    Approved safety tool recommendations:
+    Approved safety recommendations:
     {guidance}
 
     Instructions:
     1. Explain the result in simple English.
-    2. Explain possible risks.
-    3. Give the safety recommendations.
-    4. Do not invent technical evidence.
-    5. Do not change the ML prediction.
-    6. Mention that ML detection is not a guarantee.
+    2. Explain that this is an experimental ML prediction.
+    3. Clearly state that the prediction may be incorrect.
+    4. Never describe a legitimate prediction as proof that a website is safe.
+    5. Do not invent technical evidence.
+    6. Do not change the ML prediction.
+    7. Explain that the risk thresholds are provisional.
+    8. Give practical online safety recommendations.
 
     Keep the answer clear and professional.
     """
@@ -95,24 +104,61 @@ def home():
     return render_template("index.html")
 
 
-# URL DETECTION RESULT EXPLANATION
+# ML URL DETECTION + AI EXPLANATION
 
 @app.route("/api/explain", methods=["POST"])
 def explain():
 
-    data = request.get_json()
+    data = request.get_json(silent=True)
 
-    if not data or not data.get("url"):
-        return jsonify({"error": "URL is required"}), 400
+    if not data or not isinstance(data.get("url"), str):
+        return jsonify({"error": "Please provide a URL."}), 400
+
+    url = data["url"].strip()
+
+    if not url:
+        return jsonify({"error": "URL is required."}), 400
 
     try:
-        result = run_security_agent(data)
-        return jsonify({"explanation": result})
+        parsed_url = urlsplit(url)
 
-    except Exception as e:
-        app.logger.exception("AI explanation failed")
+        if (
+            parsed_url.scheme.lower() not in ("http", "https")
+            or not parsed_url.hostname
+            or any(char.isspace() for char in url)
+        ):
+            return jsonify({
+                "error": "Enter a valid URL starting with http:// or https://."
+            }), 400
+
+        # Get prediction directly from the ML model
+        result = predict_url(url)
+
+        risk_level = get_risk_level(result["risk_score"])
+
+        prediction_label = (
+            "Phishing (experimental model prediction)"
+            if result["prediction"] == "phishing"
+            else "Legitimate (experimental model prediction)"
+        )
+
+        # Gemini explains the ML result
+        explanation = run_security_agent(result, risk_level)
+
         return jsonify({
-            "error": "AI service is unavailable. Please try again."
+            "url": result["url"],
+            "prediction": prediction_label,
+            "confidence": result["confidence"],
+            "risk_score": result["risk_score"],
+            "risk_level": risk_level.capitalize(),
+            "model_version": result["model_version"],
+            "explanation": explanation
+        })
+
+    except Exception:
+        app.logger.exception("URL detection or AI explanation failed")
+        return jsonify({
+            "error": "Detection or AI service is unavailable. Please try again."
         }), 500
 
 
@@ -121,7 +167,7 @@ def explain():
 @app.route("/api/chat", methods=["POST"])
 def chatbot():
 
-    data = request.get_json()
+    data = request.get_json(silent=True)
     question = data.get("question", "").strip() if data else ""
 
     if not question:
@@ -157,4 +203,3 @@ def chatbot():
 
 if __name__ == "__main__":
     app.run(debug=True)
-

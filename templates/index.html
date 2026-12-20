@@ -1,5 +1,4 @@
-﻿
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
@@ -17,50 +16,26 @@
     <header>
         <h1>LinkGuard AI</h1>
         <p>Agentic AI Powered Cyber Security Assistant</p>
-        <p>URL Detection Explanation & Cyber Security Chatbot</p>
+        <p>ML-Based URL Detection & Cyber Security AI Chatbot</p>
     </header>
 
-    <!-- URL DETECTION EXPLANATION -->
+    <!-- ML URL DETECTION AND AI EXPLANATION -->
 
     <div class="card">
 
-        <h2>AI Detection Explanation</h2>
+        <h2>AI-Powered URL Detection</h2>
 
-        <p>Enter the detection result to receive an AI-generated security explanation.</p>
+        <p>Enter a website URL to receive an experimental ML prediction and an AI-generated security explanation.</p>
 
         <label for="url">Website URL</label>
         <input
             type="url"
             id="url"
-            placeholder="Enter website URL"
-        >
-
-        <label for="prediction">Detection Prediction</label>
-        <input
-            type="text"
-            id="prediction"
-            placeholder="Safe / Suspicious / Malicious"
-            value="Suspicious"
-        >
-
-        <label for="confidence">Confidence</label>
-        <input
-            type="text"
-            id="confidence"
-            placeholder="Example: 95%"
-            value="92%"
-        >
-
-        <label for="risk">Risk Level</label>
-        <input
-            type="text"
-            id="risk"
-            placeholder="Low / Medium / High"
-            value="High"
+            placeholder="https://example.com"
         >
 
         <button id="explainButton" onclick="explainURL()">
-            Explain Detection Result
+            Analyze Website URL
         </button>
 
         <div id="explanation" class="result"></div>
@@ -97,10 +72,7 @@
 
 </div>
 
-
 <script src="{{ url_for('static', filename='script.js') }}"></script>
 
 </body>
 </html>
-
-

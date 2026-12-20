@@ -1,5 +1,4 @@
-﻿
-// MARKDOWN RESPONSE FORMATTER
+﻿// MARKDOWN RESPONSE FORMATTER
 
 function formatAIResponse(text) {
     text = String(text || "")
@@ -9,7 +8,6 @@ function formatAIResponse(text) {
         .replace(/\\+(?=#{1,6}\s)/g, "")
         .replace(/\\([*#`])/g, "$1");
 
-    // Escape HTML to prevent unsafe HTML injection
     let safe = text.replace(/[&<>"']/g, char => ({
         "&": "&amp;",
         "<": "&lt;",
@@ -26,7 +24,6 @@ function formatAIResponse(text) {
     }
 
     const lines = safe.split("\n");
-
     let html = "";
     let paragraph = [];
     let listType = null;
@@ -54,35 +51,28 @@ function formatAIResponse(text) {
             continue;
         }
 
-        // Headings: supports # through ######
         const heading = line.match(/^(#{1,6})\s+(.+)$/);
 
         if (heading) {
             closeParagraph();
             closeList();
-
             const level = Math.min(heading[1].length, 3);
-
             html += `<h${level}>${formatInline(heading[2])}</h${level}>`;
             continue;
         }
 
-        // Horizontal line
         if (/^---+$/.test(line)) {
             closeParagraph();
             closeList();
-
             html += "<hr>";
             continue;
         }
 
-        // Ordered and unordered lists
         const ordered = line.match(/^\d+\.\s+(.+)$/);
         const unordered = line.match(/^[*-]\s+(.+)$/);
 
         if (ordered || unordered) {
             closeParagraph();
-
             const type = ordered ? "ol" : "ul";
 
             if (listType !== type) {
@@ -92,7 +82,6 @@ function formatAIResponse(text) {
             }
 
             const item = ordered ? ordered[1] : unordered[1];
-
             html += `<li>${formatInline(item)}</li>`;
             continue;
         }
@@ -108,25 +97,22 @@ function formatAIResponse(text) {
 }
 
 
-// AI DETECTION EXPLANATION
+// AI DETECTION EXPLANATION WITH AUTOMATIC ML PREDICTION
 
 async function explainURL() {
     const url = document.getElementById("url").value.trim();
-    const prediction = document.getElementById("prediction").value.trim();
-    const confidence = document.getElementById("confidence").value.trim();
-    const risk = document.getElementById("risk").value.trim();
 
     const output = document.getElementById("explanation");
     const button = document.getElementById("explainButton");
 
-    if (!url || !prediction || !confidence || !risk) {
-        output.textContent = "Please fill in all fields.";
+    if (!url) {
+        output.textContent = "Please enter a website URL.";
         return;
     }
 
     button.disabled = true;
     button.textContent = "Analyzing...";
-    output.textContent = "Generating security explanation...";
+    output.textContent = "ML model is analyzing the URL and Gemini is preparing an explanation...";
 
     try {
         const response = await fetch("/api/explain", {
@@ -134,29 +120,35 @@ async function explainURL() {
             headers: {
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify({
-                url: url,
-                prediction: prediction,
-                confidence: confidence,
-                risk_level: risk
-            })
+            body: JSON.stringify({ url: url })
         });
 
         const data = await response.json();
 
         if (!response.ok) {
-            throw new Error(
-                data.error || data.message || "Explanation request failed."
-            );
+            throw new Error(data.error || "Detection request failed.");
         }
 
-        const result = data.explanation || data.result || data.response;
+        const confidence = (data.confidence * 100).toFixed(2);
+        const riskScore = (data.risk_score * 100).toFixed(2);
 
-        if (!result) {
-            throw new Error("No explanation was returned by the server.");
-        }
+        const details = `
+            **ML Detection Result**
 
-        output.innerHTML = formatAIResponse(result);
+            - **Prediction:** ${data.prediction}
+            - **Confidence:** ${confidence}%
+            - **Phishing Risk Score:** ${riskScore}%
+            - **Risk Level:** ${data.risk_level}
+            - **Model Version:** ${data.model_version}
+
+            **AI Security Explanation**
+
+            ${data.explanation}
+            
+            **Note:** This is an experimental ML prediction, not a verified security verdict.
+        `;
+
+        output.innerHTML = formatAIResponse(details);
 
     } catch (error) {
         output.textContent = "Error: " + error.message;
@@ -192,17 +184,13 @@ async function askAI() {
             headers: {
                 "Content-Type": "application/json"
             },
-            body: JSON.stringify({
-                question: question
-            })
+            body: JSON.stringify({ question: question })
         });
 
         const data = await response.json();
 
         if (!response.ok) {
-            throw new Error(
-                data.error || data.message || "Chat request failed."
-            );
+            throw new Error(data.error || "Chat request failed.");
         }
 
         const result = data.answer || data.response || data.reply;

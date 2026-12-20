@@ -9,3 +9,5 @@ __pycache__/
 
 app_backup.py
 app_backup_before_agentic.py
+# Backup files
+*_backup*
